@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface Player {
   name: string;
@@ -11,6 +11,7 @@ export interface Transaction {
 }
 
 export interface Game {
+  id: string;
   players: Player[];
   /** Oldest first. */
   history: Transaction[];
@@ -23,13 +24,35 @@ export async function send(method: "POST" | "DELETE", path: string, body?: objec
       method,
       headers: { "Content-Type": "application/json" },
       body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) return null;
     const answer = await response.json().catch(() => null);
     return answer?.error ?? "The server refused that. Try again.";
   } catch {
-    return "Can't reach the server. Check the balances before trying again.";
+    return "No answer from the server, so this may or may not have gone through. Sending it again unchanged is safe.";
   }
+}
+
+/** Unlike `crypto.randomUUID`, this also works over plain HTTP. */
+function newRequestId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Returns a function that sends one action on a game. Until an action succeeds,
+ * sending the same one again reuses its ID, so the server applies it only once.
+ */
+export function useAction(game: string) {
+  const ids = useRef(new Map<string, string>());
+  return async (path: string, body: object): Promise<string | null> => {
+    const key = JSON.stringify([path, body]);
+    const request = ids.current.get(key) ?? newRequestId();
+    ids.current.set(key, request);
+    const problem = await send("POST", path, { ...body, game, request });
+    if (!problem) ids.current.delete(key);
+    return problem;
+  };
 }
 
 /** Follows the shared game. `game` is undefined until the server first answers. */

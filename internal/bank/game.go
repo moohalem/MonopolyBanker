@@ -2,6 +2,7 @@
 package bank
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
@@ -15,6 +16,9 @@ const (
 	MinPlayers      = 1
 	MaxPlayers      = 6
 	MaxNameLength   = 24
+
+	// requestsKept is far more than can be made while someone retries one.
+	requestsKept = 200
 )
 
 // ruleError is a refusal the player can understand; its text is shown as it is.
@@ -59,18 +63,23 @@ type Transaction struct {
 }
 
 type Game struct {
+	// ID tells this game from the ones before and after it.
+	ID      string        `json:"id"`
 	Players []Player      `json:"players"`
 	History []Transaction `json:"history"` // oldest first
 	// LastID is never reused, even after an undo, so an ID always names the
 	// same transaction.
 	LastID int `json:"lastId"`
+	// Requests names the latest requests that changed the game, oldest first,
+	// so that one sent again is not applied again.
+	Requests []string `json:"requests,omitempty"`
 }
 
 func NewGame(names []string) (*Game, error) {
 	if len(names) < MinPlayers || len(names) > MaxPlayers {
 		return nil, ErrPlayerCount
 	}
-	g := &Game{History: []Transaction{}}
+	g := &Game{ID: NewID(), History: []Transaction{}}
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		if name == "" || utf8.RuneCountInString(name) > MaxNameLength {
@@ -86,11 +95,26 @@ func NewGame(names []string) (*Game, error) {
 	return g, nil
 }
 
+// NewID returns a random ID for a game.
+func NewID() string { return rand.Text() }
+
+// Applied reports whether the named request has already changed the game.
+func (g *Game) Applied(request string) bool {
+	return slices.Contains(g.Requests, request)
+}
+
+// MarkApplied remembers that the named request changed the game.
+func (g *Game) MarkApplied(request string) {
+	g.Requests = append(g.Requests, request)
+	g.Requests = g.Requests[max(0, len(g.Requests)-requestsKept):]
+}
+
 // Clone returns a copy that can be changed without affecting g.
 func (g *Game) Clone() *Game {
 	c := *g
 	c.Players = slices.Clone(g.Players)
 	c.History = slices.Clone(g.History)
+	c.Requests = slices.Clone(g.Requests)
 	return &c
 }
 

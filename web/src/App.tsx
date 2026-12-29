@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { send, useGame, type Game } from "./api";
+import { useAction, useGame, type Game } from "./api";
 import { ActionDialog, ConfirmDialog, type Action } from "./Dialogs";
 import { formatMoney } from "./money";
 import { Setup } from "./Setup";
@@ -16,7 +16,8 @@ export function App() {
       ) : game === null ? (
         <Setup />
       ) : (
-        <Table game={game} />
+        // A new key closes any dialog left open from an earlier game.
+        <Table key={game.id} game={game} />
       )}
     </>
   );
@@ -33,11 +34,12 @@ function Table({ game }: { game: Game }) {
   const [open, setOpen] = useState<Action | "end" | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const act = useAction(game.id);
   const history = game.history.toReversed();
 
   async function undo() {
     setUndoing(true);
-    setError(await send("POST", "undo", { transaction: history[0].id }));
+    setError(await act("undo", { transaction: history[0].id }));
     setUndoing(false);
   }
 
@@ -86,9 +88,9 @@ function Table({ game }: { game: Game }) {
       </nav>
 
       {open === "end" ? (
-        <ConfirmDialog onClose={() => setOpen(null)} />
+        <ConfirmDialog game={game.id} onClose={() => setOpen(null)} />
       ) : (
-        open && <ActionDialog action={open} players={game.players} onClose={() => setOpen(null)} />
+        open && <ActionDialog game={game.id} action={open} players={game.players} onClose={() => setOpen(null)} />
       )}
     </main>
   );
