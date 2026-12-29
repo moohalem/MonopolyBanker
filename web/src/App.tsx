@@ -2,9 +2,11 @@ import { useRef, useState } from "react";
 import { useAction, useGame, type Game } from "./api";
 import { ActionDialog, ConfirmDialog, type Action } from "./Dialogs";
 import { History } from "./History";
+import { KindIcon, Token } from "./Icons";
 import { useMe } from "./me";
 import { CardEffect, CountingMoney, DeltaLabel, useChange, useFlyingNotes } from "./Motion";
 import { Setup } from "./Setup";
+import { tokenOf } from "./tokens";
 
 export function App() {
   const { game, online } = useGame();
@@ -39,6 +41,8 @@ function Table({ game }: { game: Game }) {
   const act = useAction(game.id);
   const { me, choose } = useMe(game.players);
   const alone = game.players.length === 1;
+  // This phone's player comes first, then everyone in playing order.
+  const seats = [...game.players.keys()].sort((a, b) => Number(b === me) - Number(a === me));
   const history = game.history.toReversed();
   const change = useChange(game);
   const cards = useRef<HTMLUListElement>(null);
@@ -63,7 +67,9 @@ function Table({ game }: { game: Game }) {
           <h2 id="who-title">Whose phone is this?</h2>
           <div className="who-choices">
             {game.players.map((player, i) => (
-              <button key={i} className={`color-${i}`} onClick={() => choose(i)}>{player.name}</button>
+              <button key={i} className={`color-${i}`} onClick={() => choose(i)}>
+                <Token name={tokenOf(player, i)} /><span>{player.name}</span>
+              </button>
             ))}
             <button className="shared" onClick={() => choose(null)}>We're sharing it</button>
           </div>
@@ -71,9 +77,9 @@ function Table({ game }: { game: Game }) {
       )}
 
       <ul ref={cards} className="deeds" aria-label="Balances">
-        {game.players.map((player, i) => (
-          <li key={i} className={`deed color-${i}`}>
-            <h2>{player.name}{!alone && i === me && <span className="you"> (you)</span>}</h2>
+        {seats.map((i) => ({ i, player: game.players[i] })).map(({ i, player }) => (
+          <li key={i} data-player={i} className={`deed color-${i}${alone || i === me ? " own" : ""}`}>
+            <h2><Token name={tokenOf(player, i)} /><span>{player.name}{!alone && i === me && <span className="you"> (you)</span>}</span></h2>
             <p className={player.balance === 0 ? "balance broke" : "balance"}>
               <CountingMoney value={player.balance} />
               {change && change.deltas[i] !== 0 && <DeltaLabel key={change.id} delta={change.deltas[i]} />}
@@ -110,7 +116,9 @@ function Table({ game }: { game: Game }) {
       <nav ref={bank} className="actions" aria-label="Transactions">
         {ACTIONS.filter(({ action }) => action !== "transfer" || game.players.length > 1).map(
           ({ action, label }) => (
-            <button key={action} onClick={() => { setError(null); setOpen(action); }}>{label}</button>
+            <button key={action} onClick={() => { setError(null); setOpen(action); }}>
+              <KindIcon kind={action} />{label}
+            </button>
           ),
         )}
       </nav>

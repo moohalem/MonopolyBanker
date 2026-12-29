@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { send, useAction, type Player } from "./api";
+import { Token } from "./Icons";
 import { addToAmount, formatMoney, GO_BONUS, mortgageTotal, parseAmount } from "./money";
+import { tokenOf } from "./tokens";
 
 export type Action = "pay" | "transfer" | "receive" | "go";
 
@@ -87,6 +89,7 @@ function PlayerPicker(props: {
               checked={props.value === i}
               onChange={() => props.onChange(i)}
             />
+            <span className="choice-token"><Token name={tokenOf(player, i)} /></span>
             <span className="choice-name">{player.name}</span>
             <span className="choice-balance">{formatMoney(player.balance)}</span>
           </label>
@@ -136,6 +139,7 @@ export function ActionDialog(props: { game: string; action: Action; players: Pla
         />
       ) : (
         <div className={`chosen color-${player}`}>
+          <span className="choice-token"><Token name={tokenOf(players[player], player)} /></span>
           <span className="choice-name">{players[player].name}</span>
           <span className="choice-balance">{formatMoney(players[player].balance)}</span>
           {players.length > 1 && (
@@ -168,7 +172,7 @@ export function ActionDialog(props: { game: string; action: Action; players: Pla
           <p id="amount-hint" className={short ? "hint warn" : "hint"} aria-live="polite">{hint}</p>
           <div className="notes" role="group" aria-label="Add to the amount">
             {NOTES.map(([label, note]) => (
-              <button key={label} type="button" onClick={() => setAmountText(addToAmount(amountText, note))}>
+              <button key={label} type="button" className={`note note-${label}`} onClick={() => setAmountText(addToAmount(amountText, note))}>
                 +{label}
               </button>
             ))}

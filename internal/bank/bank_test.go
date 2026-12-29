@@ -59,6 +59,18 @@ func TestNewGameValidatesNames(t *testing.T) {
 	}
 }
 
+func TestSetTokens(t *testing.T) {
+	g, _ := NewGame([]string{"Ann", "Bob"})
+	for _, tokens := range [][]string{nil, {"cat"}, {"cat", "cat"}, {"cat", ""}, {"cat", strings.Repeat("x", 17)}} {
+		if err := g.SetTokens(tokens); !errors.Is(err, ErrToken) || g.Players[0].Token != "" {
+			t.Errorf("SetTokens(%q) = %v, %v", tokens, err, g.Players)
+		}
+	}
+	if err := g.SetTokens([]string{"cat", "robot"}); err != nil || g.Players[1].Token != "robot" {
+		t.Errorf("got %v, %v", err, g.Players)
+	}
+}
+
 func TestTransactionsAndUndo(t *testing.T) {
 	g, err := NewGame([]string{"Ann", "Bob"})
 	if err != nil {

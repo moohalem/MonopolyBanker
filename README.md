@@ -6,6 +6,7 @@ Keeps the bank for a Monopoly game. Everyone opens it on their own phone, and ba
 - Pay the bank, pay a player, receive from the bank, and pass GO (+2,000,000)
 - Mortgage payoff adds 10%, rounded up to the nearest 10,000
 - Amounts can be typed as `15M`, `500K`, `250000` or `250,000`
+- Eight tokens to choose from at the start of a game
 - Each phone remembers its player, so most payments take only a few taps
 - Balances count up and down, and notes fly between players, unless the phone is set to reduce motion
 - Quick amount buttons, and dark mode that follows the phone's setting

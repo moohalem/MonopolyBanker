@@ -8,6 +8,7 @@
     "test": "node --test src/*.test.ts"
   },
   "dependencies": {
+    "@fontsource/jost": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

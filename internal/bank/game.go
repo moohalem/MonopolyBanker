@@ -16,6 +16,7 @@ const (
 	MinPlayers      = 1
 	MaxPlayers      = 6
 	MaxNameLength   = 24
+	maxTokenLength  = 16
 
 	// requestsKept is far more than can be made while someone retries one.
 	requestsKept = 200
@@ -36,6 +37,7 @@ const (
 	ErrPlayerCount    = ruleError("Player count must be between 1 and 6.")
 	ErrName           = ruleError("Every player needs a name of up to 24 characters.")
 	ErrDuplicateName  = ruleError("Every player needs a different name.")
+	ErrToken          = ruleError("Every player needs a different token.")
 	ErrUnknownPlayer  = ruleError("Choose a player.")
 	ErrSamePlayer     = ruleError("Cannot transfer to the same player.")
 	ErrInvalidAmount  = ruleError("Invalid amount. Examples: 1.4K, 2.5M, 250000")
@@ -48,6 +50,8 @@ const (
 type Player struct {
 	Name    string `json:"name"`
 	Balance int    `json:"balance"`
+	// Token names the picture that stands for the player. The page draws it.
+	Token string `json:"token,omitempty"`
 }
 
 // Change is one player's part of a transaction.
@@ -93,6 +97,22 @@ func NewGame(names []string) (*Game, error) {
 		g.Players = append(g.Players, Player{Name: name, Balance: StartingBalance})
 	}
 	return g, nil
+}
+
+// SetTokens gives every player a token, in the same order as the players.
+func (g *Game) SetTokens(tokens []string) error {
+	if len(tokens) != len(g.Players) {
+		return ErrToken
+	}
+	for i, token := range tokens {
+		if token == "" || len(token) > maxTokenLength || slices.Contains(tokens[:i], token) {
+			return ErrToken
+		}
+	}
+	for i, token := range tokens {
+		g.Players[i].Token = token
+	}
+	return nil
 }
 
 // NewID returns a random ID for a game.
