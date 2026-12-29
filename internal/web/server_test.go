@@ -170,6 +170,16 @@ func TestEarlierGameCannotChangeThisOne(t *testing.T) {
 	}
 }
 
+func TestTokensAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.json")
+	srv := start(t, path)
+	send(t, srv, "POST", "/api/game", `{"names":["Ann","Bob"],"tokens":["cat","cat"]}`, 422)
+	send(t, srv, "POST", "/api/game", `{"names":["Ann","Bob"],"tokens":["cat","robot"]}`, 204)
+	if g := watch(t, start(t, path))(); g.Players[0].Token != "cat" || g.Players[1].Token != "robot" {
+		t.Errorf("got %+v", g.Players)
+	}
+}
+
 func TestOtherSitesCannotChangeTheGame(t *testing.T) {
 	srv := start(t, filepath.Join(t.TempDir(), "game.json"))
 	req, _ := http.NewRequest("POST", srv.URL+"/api/game", strings.NewReader(`{"names":["Ann"]}`))

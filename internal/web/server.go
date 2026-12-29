@@ -143,7 +143,8 @@ func (s *server) action(do func(*bank.Game, request) error) http.HandlerFunc {
 
 func (s *server) newGame(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Names []string `json:"names"`
+		Names  []string `json:"names"`
+		Tokens []string `json:"tokens"` // optional
 	}
 	if !decode(w, r, &req) {
 		return
@@ -152,7 +153,11 @@ func (s *server) newGame(w http.ResponseWriter, r *http.Request) {
 		if g != nil {
 			return nil, errGameExists
 		}
-		return bank.NewGame(req.Names)
+		g, err := bank.NewGame(req.Names)
+		if err != nil || req.Tokens == nil {
+			return g, err
+		}
+		return g, g.SetTokens(req.Tokens)
 	}))
 }
 

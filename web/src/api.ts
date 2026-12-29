@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 export interface Player {
   name: string;
   balance: number;
+  token?: string;
 }
 
 export interface Transaction {

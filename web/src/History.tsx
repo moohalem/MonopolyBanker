@@ -1,14 +1,8 @@
 import type { Player, Transaction } from "./api";
-import { readEntry, type Entry, type Kind } from "./changes";
+import { readEntry, type Entry } from "./changes";
+import { KindIcon, Token } from "./Icons";
 import { formatMoney, formatSigned } from "./money";
-
-const ICONS: Record<Kind, string> = {
-  pay: "M12 19V5M6 11l6-6 6 6",
-  receive: "M12 5v14M6 13l6 6 6-6",
-  transfer: "M4 9h15M14 4l5 5-5 5M20 17H7",
-  mortgage: "M4 12l8-7 8 7M7 10v9h10v-9",
-  go: "M20 12H5M11 6l-6 6 6 6",
-};
+import { tokenOf } from "./tokens";
 
 export function History({ history, players, me, fresh }: {
   /** Newest first. */
@@ -43,8 +37,10 @@ function Row({ entry, players, me }: { entry: Entry; players: Player[]; me: numb
   return (
     <div className="entry">
       <span className={`entry-icon color-${player}`} aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d={ICONS[kind]} /></svg>
-        {to !== null && <span className={`entry-to color-${to}`} />}
+        <Token name={tokenOf(players[player], player)} />
+        {to === null
+          ? <span className="entry-badge"><KindIcon kind={kind} /></span>
+          : <span className={`entry-badge color-${to}`}><Token name={tokenOf(players[to], to)} /></span>}
       </span>
       <span className="entry-text">
         {kind === "pay" && <>{name} paid the bank</>}

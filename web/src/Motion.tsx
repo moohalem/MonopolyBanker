@@ -86,7 +86,7 @@ export function useFlyingNotes(
   useEffect(() => {
     if (!change || document.hidden || reducedMotion()) return;
     const centre = (player: number | null) => {
-      const box = (player === null ? bank.current : cards.current?.children[player])?.getBoundingClientRect();
+      const box = (player === null ? bank.current : cards.current?.querySelector(`[data-player="${player}"]`))?.getBoundingClientRect();
       return box && { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     };
     const notes: HTMLElement[] = [];
