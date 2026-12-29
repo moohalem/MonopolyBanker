@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { send, type Player } from "./api";
+import { formatMoney, GO_BONUS, mortgageTotal, parseAmount } from "./money";
+
+export type Action = "pay" | "transfer" | "receive" | "go";
+
+const TEXT: Record<Action, { title: string; who: string; submit: string }> = {
+  pay: { title: "Pay the bank", who: "Who is paying?", submit: "Pay" },
+  transfer: { title: "Pay a player", who: "Who is paying?", submit: "Pay" },
+  receive: { title: "Receive from the bank", who: "Who is receiving?", submit: "Receive" },
+  go: { title: "Pass GO", who: "Who is passing GO?", submit: `Collect ${formatMoney(GO_BONUS)}` },
+};
+
+/** A modal form that sends one request and closes once it succeeds. */
+function FormDialog(props: {
+  title: string;
+  submit: string;
+  ready: boolean;
+  danger?: boolean;
+  request: () => Promise<string | null>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const problem = await props.request();
+    setBusy(false);
+    if (problem) setError(problem);
+    else props.onClose();
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="dialog-title"
+      onCancel={(event) => { event.preventDefault(); props.onClose(); }}
+    >
+      <form onSubmit={submit}>
+        <h2 id="dialog-title">{props.title}</h2>
+        {props.children}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="buttons">
+          <button type="button" className="secondary" onClick={props.onClose}>Cancel</button>
+          <button className={props.danger ? "danger" : "primary"} disabled={busy || !props.ready}>
+            {props.submit}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function PlayerPicker(props: {
+  legend: string;
+  name: string;
+  players: Player[];
+  value: number | null;
+  exclude?: number | null;
+  onChange: (player: number) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>{props.legend}</legend>
+      <div className="picker">
+        {props.players.map((player, i) => i !== props.exclude && (
+          <label key={i} className={`choice color-${i}`}>
+            <input
+              type="radio"
+              name={props.name}
+              checked={props.value === i}
+              onChange={() => props.onChange(i)}
+            />
+            <span className="choice-name">{player.name}</span>
+            <span className="choice-balance">{formatMoney(player.balance)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function ActionDialog(props: { action: Action; players: Player[]; onClose: () => void }) {
+  const { action, players } = props;
+  const text = TEXT[action];
+  const [player, setPlayer] = useState<number | null>(players.length === 1 ? 0 : null);
+  const [to, setTo] = useState<number | null>(null);
+  const [amountText, setAmountText] = useState("");
+  const [mortgage, setMortgage] = useState(false);
+
+  const amount = parseAmount(amountText);
+  const total = amount !== null && mortgage ? mortgageTotal(amount) : amount;
+  const short = action !== "receive" && player !== null && total !== null && total > players[player].balance;
+  const ready =
+    player !== null && (action !== "transfer" || to !== null) && (action === "go" || (amount !== null && !short));
+
+  let hint = "Try 250000, 500K or 2.5M";
+  if (short) hint = `${players[player].name} only has ${formatMoney(players[player].balance)}`;
+  else if (total !== null) hint = `= ${formatMoney(total)}${mortgage ? " with 10% mortgage tax" : ""}`;
+  else if (amountText.trim()) hint = "Not an amount yet. Try 250000, 500K or 2.5M";
+
+  return (
+    <FormDialog
+      title={text.title}
+      submit={text.submit}
+      ready={ready}
+      request={() => send("POST", action, { player, to, amount: amountText, mortgage })}
+      onClose={props.onClose}
+    >
+      <PlayerPicker
+        legend={text.who}
+        name="player"
+        players={players}
+        value={player}
+        onChange={(chosen) => { setPlayer(chosen); if (chosen === to) setTo(null); }}
+      />
+      {action === "transfer" && (
+        <PlayerPicker
+          legend="Who is receiving?"
+          name="to"
+          players={players}
+          value={to}
+          exclude={player}
+          onChange={setTo}
+        />
+      )}
+      {action !== "go" && (
+        <div className="field">
+          <label htmlFor="amount">Amount</label>
+          <input
+            id="amount"
+            value={amountText}
+            onChange={(e) => setAmountText(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            enterKeyHint="done"
+            aria-describedby="amount-hint"
+          />
+          <p id="amount-hint" className={short ? "hint warn" : "hint"} aria-live="polite">{hint}</p>
+        </div>
+      )}
+      {action === "pay" && (
+        <label className="check">
+          <input type="checkbox" checked={mortgage} onChange={(e) => setMortgage(e.target.checked)} />
+          Paying off a mortgage (adds 10%, rounded up to 10,000)
+        </label>
+      )}
+    </FormDialog>
+  );
+}
+
+export function ConfirmDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <FormDialog
+      title="End this game?"
+      submit="End game"
+      ready
+      danger
+      request={() => send("DELETE", "game")}
+      onClose={onClose}
+    >
+      <p>This clears every balance and the history for everyone. It can't be undone.</p>
+    </FormDialog>
+  );
+}

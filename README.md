@@ -1,104 +1,75 @@
-# Monopoly Banker App
+# Monopoly Banker
 
-A terminal-based application to manage player balances and transactions in a Monopoly game, featuring a styled UI with ANSI colors and box-drawing borders.
+Keeps the bank for a Monopoly game. Everyone opens it on their own phone, and balances update live for all.
 
-## Features
+- 1–6 players, each starting with 15,000,000
+- Pay the bank, pay a player, receive from the bank, and pass GO (+2,000,000)
+- Mortgage payoff adds 10%, rounded up to the nearest 10,000
+- Amounts can be typed as `15M`, `500K`, `250000` or `250,000`
+- Shared history, with undo for the last transaction
+- The game is saved, so it survives a restart or an update
 
-- Manage up to 6 players
-- Track player balances (starting with 15,000,000)
-- Styled terminal UI with colors, box-drawing tables, and formatted numbers
-- Inline amount entry — type `15M`, `500K`, or plain numbers
-- Transaction history — last 5 actions shown on the main screen
-- Undo — reverse the last transaction instantly
-- Handle various Monopoly transactions:
-  - Pay to the Bank (with optional mortgage tax)
-  - Transfer between players (rent, trades, etc.)
-  - Receive money from the Bank
-  - Pass GO (receive 2,000,000)
+> **There is no login.** Anyone who can open the page can change the game. Keep it on your home network, or put it
+> behind a reverse proxy that asks for a password.
 
-## Requirements
+One server runs one game at a time.
 
-- Go 1.26.2 or later
-- A terminal with ANSI color support
+## Deploy with Portainer
 
-## Installation
+This builds the image from Git, on a standalone Docker environment (Docker Swarm can't build images).
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/moohalem/monopoly.git
-   cd monopoly
-   ```
+1. In Portainer, open **Stacks → Add stack** and choose **Repository**.
+2. Repository URL: `https://github.com/moohalem/MonopolyBanker.git`
+3. Repository reference: `refs/heads/main`
+4. Compose path: `docker-compose.yml`
+5. To use a port other than 8080, add an environment variable named `PORT`.
+6. Deploy, then open `http://<your-server>:8080`.
 
-2. Build the application:
-   ```bash
-   go build -o monopoly ./cmd/monopoly
-   ```
+To update, push your changes and redeploy the stack from Git with the option to rebuild or re-pull the image. The
+game is kept in the `monopoly-data` volume.
 
-   Or install it directly:
-   ```bash
-   go install ./cmd/monopoly
-   ```
+If you use a reverse proxy, let it pass the `Host` header on, and don't let it buffer `/api/events`.
 
-## Usage
+## Run with Docker Compose
 
-Run the application:
 ```bash
-./monopoly
+docker compose up -d --build
 ```
 
-Or if installed via `go install`:
+## Develop
+
+You need Go 1.26.2 and Node 24, or later. Run the server and the frontend in two terminals:
+
 ```bash
-monopoly
+go run ./cmd/server
 ```
 
-Follow the on-screen prompts to:
-1. Enter the number of players (1–6)
-2. Enter player names
-3. Use the menu to perform transactions
-
-## Menu Options
-
-| Key | Action              | Description                                              |
-|-----|---------------------|----------------------------------------------------------|
-| `1` | Pay to Bank         | Deduct from a player's balance (optionally as mortgage)  |
-| `2` | Transfer to Player  | Move money from one player to another                    |
-| `3` | Receive from Bank   | Add money to a player's balance                          |
-| `G` | Pass GO             | Add 2,000,000 to a player's balance                      |
-| `U` | Undo Last           | Reverse the most recent transaction                      |
-| `0` | Exit                | Quit the application                                     |
-
-### Amount Entry
-
-When prompted for an amount, you can use shorthand units:
-
-| Input     | Interpreted As |
-|-----------|----------------|
-| `15M`     | 15,000,000     |
-| `500K`    | 500,000        |
-| `250000`  | 250,000        |
-
-## Project Structure
-
-```
-monopoly/
-├── cmd/monopoly/
-│   └── main.go            # Application entry point
-├── internal/
-│   ├── game/
-│   │   ├── initialize.go  # Welcome screen and player setup
-│   │   └── player.go      # Game logic, menu, and transactions
-│   └── ui/
-│       ├── style.go       # ANSI colors, banner, and formatting helpers
-│       └── terminal.go    # Terminal I/O (input scanner, clear screen)
-├── go.mod                 # Go module file
-├── LICENSE
-└── README.md
+```bash
+cd web && npm install && npm run dev
 ```
 
-## Contributing
+Then open the address Vite prints. Run the tests with `go test ./...` and, in `web`, `npm test`.
 
-Feel free to submit issues and pull requests.
+## Terminal version
+
+The original single-screen terminal app is still here:
+
+```bash
+go run ./cmd
+```
+
+## Structure
+
+```
+cmd/main.go       Terminal app
+cmd/server/       Web server
+internal/bank/    Rules for the web app
+internal/web/     HTTP API, live updates and saving
+internal/game/    Terminal app's game loop and rules
+internal/ui/      Terminal app's styling and input
+web/              React frontend
+```
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).

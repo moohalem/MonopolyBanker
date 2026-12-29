@@ -1,0 +1,9 @@
+*
+!go.mod
+!cmd/server
+!internal
+!web
+web/node_modules
+web/dist
+**/.DS_Store
+**/._*

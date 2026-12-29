@@ -1,0 +1,15 @@
+services:
+  monopoly:
+    build: .
+    image: monopoly-banker
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - monopoly-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  monopoly-data:

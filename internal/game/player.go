@@ -3,6 +3,7 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -141,8 +142,8 @@ func pay(players []Player, history *[]transaction) {
 
 	isMortgage := strings.EqualFold(ui.UserInput("Is this a mortgage? (y/N)"), "y")
 
-	amount := getAmount("Amount")
-	if amount == 0 {
+	amount, ok := getAmount("Amount")
+	if !ok {
 		showCancelled()
 		return
 	}
@@ -201,8 +202,8 @@ func transfer(players []Player, history *[]transaction) {
 		return
 	}
 
-	amount := getAmount("Amount")
-	if amount == 0 {
+	amount, ok := getAmount("Amount")
+	if !ok {
 		showCancelled()
 		return
 	}
@@ -238,8 +239,8 @@ func receive(players []Player, history *[]transaction) {
 		return
 	}
 
-	amount := getAmount("Amount")
-	if amount == 0 {
+	amount, ok := getAmount("Amount")
+	if !ok {
 		showCancelled()
 		return
 	}
@@ -330,25 +331,28 @@ func selectPlayer(players []Player, prompt string) (int, bool) {
 }
 
 // getAmount prompts for an amount with inline unit support.
-// Accepts: "15M" (millions), "500K" (thousands), or plain numbers.
-func getAmount(prompt string) int {
+// Accepts decimal K/M suffixes or plain numbers, and lets the user cancel after review.
+func getAmount(prompt string) (int, bool) {
 	for {
-		input := ui.UserInput(fmt.Sprintf("%s (e.g. 15M, 500K, or number):", prompt))
+		input := ui.UserInput(fmt.Sprintf("%s (e.g. 1.4K, 2.5M, or number; c to cancel):", prompt))
 		if strings.EqualFold(input, "c") {
-			return 0
+			return 0, false
 		}
 
 		amount, err := parseAmount(input)
 		if err != nil || amount <= 0 {
-			ui.Error("Invalid amount. Examples: 15M, 500K, 250000")
+			ui.Error("Invalid amount. Examples: 1.4K, 2.5M, 250000")
 			continue
 		}
 		ui.Info(fmt.Sprintf("= %s", ui.FormatMoney(amount)))
-		return amount
+		if strings.EqualFold(ui.UserInput("Press enter to continue, or 'c' to cancel:"), "c") {
+			return 0, false
+		}
+		return amount, true
 	}
 }
 
-// parseAmount interprets "15M", "500K", or plain integers.
+// parseAmount interprets decimal K/M suffixes or plain numbers.
 func parseAmount(s string) (int, error) {
 	s = strings.TrimSpace(s)
 	if len(s) == 0 {
@@ -365,11 +369,17 @@ func parseAmount(s string) (int, error) {
 		s = s[:len(s)-1]
 	}
 
-	n, err := strconv.Atoi(s)
+	n, err := strconv.ParseFloat(s, 64)
 	if err != nil {
 		return 0, err
 	}
-	return n * multiplier, nil
+	amount := n * float64(multiplier)
+	maxInt := int(^uint(0) >> 1)
+	minInt := -maxInt - 1
+	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount < float64(minInt) || amount >= float64(maxInt) {
+		return 0, fmt.Errorf("amount out of range")
+	}
+	return int(math.Round(amount)), nil
 }
 
 // roundUpWithTax adds 10% tax and rounds up to the nearest 10,000.
