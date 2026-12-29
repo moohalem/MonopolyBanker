@@ -24,6 +24,11 @@ export function mortgageTotal(amount: number): number {
   return Math.ceil(Math.floor((amount * 11) / 10) / 10_000) * 10_000;
 }
 
+/** Shows a gain or loss with its sign. */
+export function formatSigned(amount: number): string {
+  return (amount < 0 ? "−" : "+") + formatMoney(Math.abs(amount));
+}
+
 export function formatMoney(amount: number): string {
   return amount.toLocaleString("en-US");
 }
