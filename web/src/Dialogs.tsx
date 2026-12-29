@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { send, useAction, type Player } from "./api";
-import { formatMoney, GO_BONUS, mortgageTotal, parseAmount } from "./money";
+import { addToAmount, formatMoney, GO_BONUS, mortgageTotal, parseAmount } from "./money";
 
 export type Action = "pay" | "transfer" | "receive" | "go";
 
@@ -10,6 +10,12 @@ const TEXT: Record<Action, { title: string; who: string; submit: string }> = {
   receive: { title: "Receive from the bank", who: "Who is receiving?", submit: "Receive" },
   go: { title: "Pass GO", who: "Who is passing GO?", submit: `Collect ${formatMoney(GO_BONUS)}` },
 };
+
+/** The game's banknotes, except the smallest. */
+const NOTES: [label: string, amount: number][] = [
+  ["10K", 10_000], ["50K", 50_000], ["100K", 100_000], ["200K", 200_000],
+  ["500K", 500_000], ["1M", 1_000_000], ["5M", 5_000_000],
+];
 
 /** A modal form that sends one request and closes once it succeeds. */
 function FormDialog(props: {
@@ -90,11 +96,13 @@ function PlayerPicker(props: {
   );
 }
 
-export function ActionDialog(props: { game: string; action: Action; players: Player[]; onClose: () => void }) {
+export function ActionDialog(props: { game: string; action: Action; players: Player[]; me: number | null; onClose: () => void }) {
   const { action, players } = props;
   const act = useAction(props.game);
   const text = TEXT[action];
-  const [player, setPlayer] = useState<number | null>(players.length === 1 ? 0 : null);
+  const [player, setPlayer] = useState<number | null>(players.length === 1 ? 0 : props.me);
+  // This phone's player is the usual answer, so the others stay out of the way.
+  const [picking, setPicking] = useState(player === null);
   const [to, setTo] = useState<number | null>(null);
   const [amountText, setAmountText] = useState("");
   const [mortgage, setMortgage] = useState(false);
@@ -118,13 +126,23 @@ export function ActionDialog(props: { game: string; action: Action; players: Pla
       request={() => act(action, { player, to, amount: amountText, mortgage })}
       onClose={props.onClose}
     >
-      <PlayerPicker
-        legend={text.who}
-        name="player"
-        players={players}
-        value={player}
-        onChange={(chosen) => { setPlayer(chosen); if (chosen === to) setTo(null); }}
-      />
+      {picking || player === null ? (
+        <PlayerPicker
+          legend={text.who}
+          name="player"
+          players={players}
+          value={player}
+          onChange={(chosen) => { setPlayer(chosen); if (chosen === to) setTo(null); }}
+        />
+      ) : (
+        <div className={`chosen color-${player}`}>
+          <span className="choice-name">{players[player].name}</span>
+          <span className="choice-balance">{formatMoney(players[player].balance)}</span>
+          {players.length > 1 && (
+            <button type="button" className="quiet" onClick={() => setPicking(true)}>Someone else</button>
+          )}
+        </div>
+      )}
       {action === "transfer" && (
         <PlayerPicker
           legend="Who is receiving?"
@@ -148,6 +166,16 @@ export function ActionDialog(props: { game: string; action: Action; players: Pla
             aria-describedby="amount-hint"
           />
           <p id="amount-hint" className={short ? "hint warn" : "hint"} aria-live="polite">{hint}</p>
+          <div className="notes" role="group" aria-label="Add to the amount">
+            {NOTES.map(([label, note]) => (
+              <button key={label} type="button" onClick={() => setAmountText(addToAmount(amountText, note))}>
+                +{label}
+              </button>
+            ))}
+            <button type="button" className="quiet" disabled={!amountText} onClick={() => setAmountText("")}>
+              Clear
+            </button>
+          </div>
         </div>
       )}
       {action === "pay" && (

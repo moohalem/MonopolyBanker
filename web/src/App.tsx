@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAction, useGame, type Game } from "./api";
 import { ActionDialog, ConfirmDialog, type Action } from "./Dialogs";
 import { formatMoney } from "./money";
+import { useMe } from "./me";
 import { Setup } from "./Setup";
 
 export function App() {
@@ -35,6 +36,8 @@ function Table({ game }: { game: Game }) {
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const act = useAction(game.id);
+  const { me, choose } = useMe(game.players);
+  const alone = game.players.length === 1;
   const history = game.history.toReversed();
 
   async function undo() {
@@ -50,10 +53,22 @@ function Table({ game }: { game: Game }) {
         <button className="quiet" onClick={() => setOpen("end")}>End game</button>
       </header>
 
+      {!alone && me === undefined && (
+        <section className="who" aria-labelledby="who-title">
+          <h2 id="who-title">Whose phone is this?</h2>
+          <div className="who-choices">
+            {game.players.map((player, i) => (
+              <button key={i} className={`color-${i}`} onClick={() => choose(i)}>{player.name}</button>
+            ))}
+            <button className="shared" onClick={() => choose(null)}>We're sharing it</button>
+          </div>
+        </section>
+      )}
+
       <ul className="deeds" aria-label="Balances">
         {game.players.map((player, i) => (
           <li key={i} className={`deed color-${i}`}>
-            <h2>{player.name}</h2>
+            <h2>{player.name}{!alone && i === me && <span className="you"> (you)</span>}</h2>
             {/* A new key replays the highlight whenever the balance changes. */}
             <p key={player.balance} className={player.balance === 0 ? "balance broke" : "balance"}>
               {formatMoney(player.balance)}
@@ -61,6 +76,13 @@ function Table({ game }: { game: Game }) {
           </li>
         ))}
       </ul>
+
+      {!alone && me !== undefined && (
+        <p className="me">
+          {me === null ? "Several players share this phone." : `This is ${game.players[me].name}'s phone.`}
+          <button className="quiet" onClick={() => choose(undefined)}>Change</button>
+        </p>
+      )}
 
       <section className="history" aria-labelledby="history-title">
         <div className="history-head">
@@ -90,7 +112,7 @@ function Table({ game }: { game: Game }) {
       {open === "end" ? (
         <ConfirmDialog game={game.id} onClose={() => setOpen(null)} />
       ) : (
-        open && <ActionDialog game={game.id} action={open} players={game.players} onClose={() => setOpen(null)} />
+        open && <ActionDialog game={game.id} action={open} players={game.players} me={me ?? null} onClose={() => setOpen(null)} />
       )}
     </main>
   );
