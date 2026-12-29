@@ -7,7 +7,8 @@ Keeps the bank for a Monopoly game. Everyone opens it on their own phone, and ba
 - Mortgage payoff adds 10%, rounded up to the nearest 10,000
 - Amounts can be typed as `15M`, `500K`, `250000` or `250,000`
 - Shared history, with undo for the last transaction
-- The game is saved, so it survives a restart or an update
+- The game is saved with a backup, so it survives a restart, an update or a power cut
+- A payment sent twice over a bad connection counts only once
 
 > **There is no login.** Anyone who can open the page can change the game. Keep it on your home network, or put it
 > behind a reverse proxy that asks for a password.

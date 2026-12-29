@@ -18,11 +18,17 @@ import (
 const (
 	historyShown = 50
 	heartbeat    = 20 * time.Second
+	maxRequestID = 64
 )
 
 var (
 	errNoGame     = errors.New("No game is in progress.")
 	errGameExists = errors.New("A game is already in progress.")
+	errOtherGame  = errors.New("The game has changed. Reload the page and try again.")
+
+	// errApplied stops a repeated request from being applied again. The sender
+	// is told it succeeded, because it did.
+	errApplied = errors.New("request already applied")
 )
 
 type server struct {
@@ -86,6 +92,8 @@ func Handler(ctx context.Context, store *Store, staticDir string) http.Handler {
 }
 
 type request struct {
+	Game        string `json:"game"`    // the game the sender was looking at
+	Request     string `json:"request"` // chosen by the sender; the same when it retries
 	Player      *int   `json:"player"`
 	To          *int   `json:"to"`
 	Amount      string `json:"amount"`
@@ -107,12 +115,29 @@ func (s *server) action(do func(*bank.Game, request) error) http.HandlerFunc {
 		if !decode(w, r, &req) {
 			return
 		}
-		reply(w, s.store.Update(func(g *bank.Game) (*bank.Game, error) {
-			if g == nil {
+		if req.Request == "" || len(req.Request) > maxRequestID {
+			writeError(w, http.StatusBadRequest, "The page is out of date. Reload it and try again.")
+			return
+		}
+		err := s.store.Update(func(g *bank.Game) (*bank.Game, error) {
+			switch {
+			case g == nil:
 				return nil, errNoGame
+			case g.ID != req.Game:
+				return nil, errOtherGame
+			case g.Applied(req.Request):
+				return nil, errApplied
 			}
-			return g, do(g, req)
-		}))
+			if err := do(g, req); err != nil {
+				return nil, err
+			}
+			g.MarkApplied(req.Request)
+			return g, nil
+		})
+		if errors.Is(err, errApplied) {
+			err = nil
+		}
+		reply(w, err)
 	}
 }
 
@@ -131,8 +156,15 @@ func (s *server) newGame(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-func (s *server) endGame(w http.ResponseWriter, _ *http.Request) {
-	reply(w, s.store.Update(func(*bank.Game) (*bank.Game, error) { return nil, nil }))
+// endGame ends the game named in the query. Ending it twice is not an error.
+func (s *server) endGame(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	reply(w, s.store.Update(func(g *bank.Game) (*bank.Game, error) {
+		if g != nil && g.ID != id {
+			return nil, errOtherGame
+		}
+		return nil, nil
+	}))
 }
 
 // events sends the whole state at once and again after every change.
@@ -175,6 +207,7 @@ func (s *server) stateEvent() []byte {
 	if g := s.store.Game(); g != nil {
 		shown := *g
 		shown.History = g.History[max(0, len(g.History)-historyShown):]
+		shown.Requests = nil
 		state.Game = &shown
 	}
 	data, err := json.Marshal(state)
@@ -196,7 +229,7 @@ func reply(w http.ResponseWriter, err error) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, errNoGame), errors.Is(err, errGameExists), errors.Is(err, bank.ErrHistoryChanged):
+	case errors.Is(err, errNoGame), errors.Is(err, errGameExists), errors.Is(err, errOtherGame), errors.Is(err, bank.ErrHistoryChanged):
 		writeError(w, http.StatusConflict, err.Error())
 	case bank.IsRuleError(err):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())

@@ -2,7 +2,9 @@ package web
 
 import (
 	"bufio"
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +40,16 @@ func send(t *testing.T, srv *httptest.Server, method, path, body string, want in
 		t.Fatalf("%s %s %s: got %d %s, want %d", method, path, body, res.StatusCode, text, want)
 	}
 	return string(text)
+}
+
+// act sends an action on the game in progress, as a new request.
+func act(t *testing.T, srv *httptest.Server, path, fields string, want int) string {
+	t.Helper()
+	return send(t, srv, "POST", path, body(watch(t, srv)().ID, rand.Text(), fields), want)
+}
+
+func body(game, request, fields string) string {
+	return fmt.Sprintf(`{"game":%q,"request":%q,%s}`, game, request, fields)
 }
 
 // watch opens an event stream and returns a function that reads its next state.
@@ -77,7 +89,7 @@ func TestGameIsSharedAndSurvivesRestart(t *testing.T) {
 	send(t, srv, "POST", "/api/game", `{"names":["Ann","Bob"]}`, 204)
 	ann()
 	bob()
-	send(t, srv, "POST", "/api/transfer", `{"player":0,"to":1,"amount":"2.5M"}`, 204)
+	act(t, srv, "/api/transfer", `"player":0,"to":1,"amount":"2.5M"`, 204)
 	for _, next := range []func() *bank.Game{ann, bob} {
 		if g := next(); g.Players[0].Balance != 12_500_000 || g.Players[1].Balance != 17_500_000 {
 			t.Errorf("got %+v", g.Players)
@@ -88,8 +100,8 @@ func TestGameIsSharedAndSurvivesRestart(t *testing.T) {
 	if g := watch(t, again)(); g.Players[1].Balance != 17_500_000 || len(g.History) != 1 {
 		t.Errorf("after restart: %+v", g)
 	}
-	send(t, again, "POST", "/api/undo", `{"transaction":1}`, 204)
-	send(t, again, "DELETE", "/api/game", "", 204)
+	act(t, again, "/api/undo", `"transaction":1`, 204)
+	send(t, again, "DELETE", "/api/game?id="+watch(t, again)().ID, "", 204)
 	if g := watch(t, start(t, path))(); g != nil {
 		t.Errorf("ended game came back: %+v", g)
 	}
@@ -97,17 +109,64 @@ func TestGameIsSharedAndSurvivesRestart(t *testing.T) {
 
 func TestRefusals(t *testing.T) {
 	srv := start(t, filepath.Join(t.TempDir(), "game.json"))
-	send(t, srv, "POST", "/api/go", `{"player":0}`, 409)
+	send(t, srv, "POST", "/api/go", body("", "r", `"player":0`), 409)
 	send(t, srv, "POST", "/api/game", `{"names":[]}`, 422)
 	send(t, srv, "POST", "/api/game", `{"names":["Ann"]}`, 204)
 	send(t, srv, "POST", "/api/game", `{"names":["Eve"]}`, 409)
 	send(t, srv, "POST", "/api/go", `nonsense`, 400)
-	send(t, srv, "POST", "/api/undo", `{"transaction":7}`, 422)
-	if got := send(t, srv, "POST", "/api/go", `{}`, 422); !strings.Contains(got, "Choose a player") {
+	send(t, srv, "POST", "/api/go", `{"player":0}`, 400)
+	act(t, srv, "/api/undo", `"transaction":7`, 422)
+	if got := act(t, srv, "/api/go", `"to":0`, 422); !strings.Contains(got, "Choose a player") {
 		t.Error(got)
 	}
-	if got := send(t, srv, "POST", "/api/pay", `{"player":0,"amount":"16M"}`, 422); !strings.Contains(got, "Insufficient") {
+	if got := act(t, srv, "/api/pay", `"player":0,"amount":"16M"`, 422); !strings.Contains(got, "Insufficient") {
 		t.Error(got)
+	}
+}
+
+func TestRepeatedRequestIsAppliedOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.json")
+	srv := start(t, path)
+	send(t, srv, "POST", "/api/game", `{"names":["Ann","Bob"]}`, 204)
+	id := watch(t, srv)().ID
+
+	pay := body(id, "pay-1", `"player":0,"amount":"1M"`)
+	send(t, srv, "POST", "/api/pay", pay, 204)
+	send(t, srv, "POST", "/api/pay", pay, 204)
+	srv = start(t, path) // The answer may have been lost to a restart.
+	send(t, srv, "POST", "/api/pay", pay, 204)
+	if g := watch(t, srv)(); g.Players[0].Balance != 14_000_000 || len(g.History) != 1 || g.Requests != nil {
+		t.Errorf("got %+v", g)
+	}
+
+	undo := body(id, "undo-1", `"transaction":1`)
+	send(t, srv, "POST", "/api/undo", undo, 204)
+	send(t, srv, "POST", "/api/undo", undo, 204)
+	send(t, srv, "POST", "/api/pay", pay, 204) // Undone, but still not to be repeated.
+	if g := watch(t, srv)(); g.Players[0].Balance != bank.StartingBalance {
+		t.Errorf("got %+v", g)
+	}
+
+	// A refused request changed nothing, so it may succeed later.
+	big := body(id, "pay-2", `"player":0,"amount":"16M"`)
+	send(t, srv, "POST", "/api/pay", big, 422)
+	act(t, srv, "/api/go", `"player":0`, 204)
+	send(t, srv, "POST", "/api/pay", big, 204)
+}
+
+func TestEarlierGameCannotChangeThisOne(t *testing.T) {
+	srv := start(t, filepath.Join(t.TempDir(), "game.json"))
+	send(t, srv, "POST", "/api/game", `{"names":["Ann"]}`, 204)
+	old := watch(t, srv)().ID
+	send(t, srv, "DELETE", "/api/game?id="+old, "", 204)
+	send(t, srv, "DELETE", "/api/game?id="+old, "", 204)
+	send(t, srv, "POST", "/api/game", `{"names":["Eve"]}`, 204)
+
+	send(t, srv, "POST", "/api/go", body(old, "r", `"player":0`), 409)
+	send(t, srv, "DELETE", "/api/game?id="+old, "", 409)
+	send(t, srv, "DELETE", "/api/game", "", 409)
+	if g := watch(t, srv)(); g == nil || g.ID == old || g.Players[0].Balance != bank.StartingBalance {
+		t.Errorf("got %+v", g)
 	}
 }
 
@@ -144,5 +203,36 @@ func TestDamagedSaveIsReported(t *testing.T) {
 	}
 	if _, err := OpenStore(path); err == nil {
 		t.Error("expected an error")
+	}
+}
+
+func TestDamagedSaveIsRecoveredFromBackup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.json")
+	srv := start(t, path)
+	send(t, srv, "POST", "/api/game", `{"names":["Ann"]}`, 204)
+	act(t, srv, "/api/go", `"player":0`, 204)
+	if err := os.WriteFile(path, nil, 0o600); err != nil { // As a power cut can leave it.
+		t.Fatal(err)
+	}
+	srv = start(t, path)
+	if g := watch(t, srv)(); g == nil || g.Players[0].Balance != 17_000_000 {
+		t.Fatalf("got %+v", g)
+	}
+	act(t, srv, "/api/go", `"player":0`, 204)
+	if g := watch(t, start(t, path))(); g.Players[0].Balance != 19_000_000 {
+		t.Errorf("after the next save: %+v", g)
+	}
+}
+
+func TestSaveFromBeforeGameIDsStillWorks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.json")
+	old := `{"players":[{"name":"Ann","balance":5}],"history":[],"lastId":3}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := start(t, path)
+	act(t, srv, "/api/go", `"player":0`, 204)
+	if g := watch(t, srv)(); g.ID == "" || g.Players[0].Balance != 2_000_005 {
+		t.Errorf("got %+v", g)
 	}
 }

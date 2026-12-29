@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { send, type Player } from "./api";
+import { send, useAction, type Player } from "./api";
 import { formatMoney, GO_BONUS, mortgageTotal, parseAmount } from "./money";
 
 export type Action = "pay" | "transfer" | "receive" | "go";
@@ -90,8 +90,9 @@ function PlayerPicker(props: {
   );
 }
 
-export function ActionDialog(props: { action: Action; players: Player[]; onClose: () => void }) {
+export function ActionDialog(props: { game: string; action: Action; players: Player[]; onClose: () => void }) {
   const { action, players } = props;
+  const act = useAction(props.game);
   const text = TEXT[action];
   const [player, setPlayer] = useState<number | null>(players.length === 1 ? 0 : null);
   const [to, setTo] = useState<number | null>(null);
@@ -114,7 +115,7 @@ export function ActionDialog(props: { action: Action; players: Player[]; onClose
       title={text.title}
       submit={text.submit}
       ready={ready}
-      request={() => send("POST", action, { player, to, amount: amountText, mortgage })}
+      request={() => act(action, { player, to, amount: amountText, mortgage })}
       onClose={props.onClose}
     >
       <PlayerPicker
@@ -159,14 +160,14 @@ export function ActionDialog(props: { action: Action; players: Player[]; onClose
   );
 }
 
-export function ConfirmDialog({ onClose }: { onClose: () => void }) {
+export function ConfirmDialog({ game, onClose }: { game: string; onClose: () => void }) {
   return (
     <FormDialog
       title="End this game?"
       submit="End game"
       ready
       danger
-      request={() => send("DELETE", "game")}
+      request={() => send("DELETE", `game?id=${encodeURIComponent(game)}`)}
       onClose={onClose}
     >
       <p>This clears every balance and the history for everyone. It can't be undone.</p>
