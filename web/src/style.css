@@ -7,11 +7,31 @@
   --line: #1d2b22;
   --rule: #cdd3c6;
   --red: #b51a29;
+  --alert: #b51a29; /* behind white text */
+  --focus: #14558f;
+  --field: #fff;
+  --selected: #eaf3ea;
+  --flash: #f6d32d;
   --display: "Futura", "Avenir Next Condensed", "Century Gothic", "Trebuchet MS", sans-serif;
   color: var(--ink);
   background: var(--board);
   font: 1rem/1.45 system-ui, sans-serif;
-  color-scheme: light;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --board: #121a15;
+    --card: #1e2a23;
+    --ink: #edf3ec;
+    --muted: #a9b9ad;
+    --line: #7f9586;
+    --rule: #3b4a40;
+    --red: #ff9a9a;
+    --focus: #8cc4ff;
+    --field: #121a15;
+    --selected: #2c3d33;
+    --flash: #7a6400;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -43,14 +63,14 @@ button {
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--ink); color: var(--card); }
-button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+button.danger { background: var(--alert); border-color: var(--alert); color: #fff; }
 button.quiet { border-color: transparent; background: none; padding-inline: 0.5rem; text-decoration: underline; text-underline-offset: 3px; }
-:focus-visible { outline: 3px solid #14558f; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .offline {
   position: sticky; top: 0; z-index: 2;
   padding: 0.5rem 1rem;
-  background: var(--red); color: #fff;
+  background: var(--alert); color: #fff;
   text-align: center; font-weight: 600;
 }
 .loading { padding: 4rem 1rem; text-align: center; }
@@ -67,12 +87,21 @@ button.quiet { border-color: transparent; background: none; padding-inline: 0.5r
   border-radius: 4px;
 }
 .name-row input { flex: 1; min-width: 0; padding: 0.7rem; border: 0; background: none; }
-.name-row:focus-within { outline: 3px solid #14558f; outline-offset: 2px; }
+.name-row:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .name-row input:focus-visible { outline: none; }
 
 /* Game */
 .table { max-width: 60rem; margin: 0 auto; padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom)); }
 .table header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+
+.who { margin-bottom: 1rem; padding: 0.75rem 1rem 1rem; background: var(--card); border: 2px solid var(--line); border-radius: 4px; }
+.who h2 { font-size: 1.1rem; margin-bottom: 0.6rem; }
+.who-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.who-choices button { overflow-wrap: anywhere; }
+.who-choices button:not(.shared) { background: var(--group); color: var(--on-group); }
+.who-choices .shared { grid-column: 1 / -1; }
+.you { font-weight: 400; }
+.me { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 0.5rem; overflow-wrap: anywhere; }
 
 .deeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: 0.75rem; }
 .deed { background: var(--card); border: 2px solid var(--line); border-radius: 4px; padding: 0.3rem; min-width: 0; }
@@ -91,7 +120,7 @@ button.quiet { border-color: transparent; background: none; padding-inline: 0.5r
   animation: changed 1.2s ease-out;
 }
 .balance.broke { color: var(--red); }
-@keyframes changed { from { background: #f6d32d; } to { background: transparent; } }
+@keyframes changed { from { background: var(--flash); } to { background: transparent; } }
 
 .history { margin-top: 1.25rem; padding: 0.5rem 1rem 0.75rem; background: var(--card); border: 2px solid var(--line); border-radius: 4px; }
 .history-head { display: flex; justify-content: space-between; align-items: center; }
@@ -115,7 +144,7 @@ dialog {
   border: 2px solid var(--line); border-radius: 4px;
   background: var(--card); color: inherit;
 }
-dialog::backdrop { background: rgb(29 43 34 / 0.6); }
+dialog::backdrop { background: rgb(10 16 12 / 0.65); }
 /* minmax(0, …) lets long names shorten instead of widening the dialog. */
 dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 dialog h2 { font-size: 1.35rem; }
@@ -128,14 +157,22 @@ legend, .field label { padding: 0; margin-bottom: 0.4rem; font-weight: 600; }
   border: 2px solid var(--rule); border-left: 0.9rem solid var(--group); border-radius: 4px;
   cursor: pointer;
 }
-.choice:has(:checked) { border-color: var(--line); border-left-color: var(--group); background: #eaf3ea; }
-.choice:has(:focus-visible) { outline: 3px solid #14558f; outline-offset: 1px; }
+.choice:has(:checked) { border-color: var(--line); border-left-color: var(--group); background: var(--selected); }
+.choice:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; }
 .choice input, .check input { accent-color: var(--ink); width: 1.15rem; height: 1.15rem; margin: 0; flex: none; }
 .choice input { grid-row: span 2; }
 .choice-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .choice-balance { font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chosen {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  padding: 0.3rem 0 0.3rem 0.6rem;
+  border: 2px solid var(--rule); border-left: 0.9rem solid var(--group); border-radius: 4px;
+}
+.chosen button { grid-area: 1 / 2 / span 2; }
+.notes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.6rem; }
+.notes button { padding-inline: 0.2rem; font-variant-numeric: tabular-nums; }
 .field { display: grid; }
-.field input { width: 100%; padding: 0.6rem 0.7rem; border: 2px solid var(--line); border-radius: 4px; background: #fff; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.field input { width: 100%; padding: 0.6rem 0.7rem; border: 2px solid var(--line); border-radius: 4px; background: var(--field); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
 .hint { margin-top: 0.35rem; color: var(--muted); }
 .hint.warn { color: var(--red); font-weight: 600; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
