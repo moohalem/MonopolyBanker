@@ -8,6 +8,7 @@ export interface Player {
 export interface Transaction {
   id: number;
   description: string;
+  changes: { player: number; delta: number }[];
 }
 
 export interface Game {

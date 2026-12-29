@@ -11,7 +11,9 @@
   --focus: #14558f;
   --field: #fff;
   --selected: #eaf3ea;
-  --flash: #f6d32d;
+  --gain: #17693f;
+  --gain-tint: #bfe6c9;
+  --loss-tint: #f6c9c6;
   --display: "Futura", "Avenir Next Condensed", "Century Gothic", "Trebuchet MS", sans-serif;
   color: var(--ink);
   background: var(--board);
@@ -30,7 +32,9 @@
     --focus: #8cc4ff;
     --field: #121a15;
     --selected: #2c3d33;
-    --flash: #7a6400;
+    --gain: #86dfa8;
+    --gain-tint: #1f5a38;
+    --loss-tint: #6b2a2d;
   }
 }
 
@@ -104,7 +108,7 @@ button.quiet { border-color: transparent; background: none; padding-inline: 0.5r
 .me { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 0.5rem; overflow-wrap: anywhere; }
 
 .deeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: 0.75rem; }
-.deed { background: var(--card); border: 2px solid var(--line); border-radius: 4px; padding: 0.3rem; min-width: 0; }
+.deed { position: relative; background: var(--card); border: 2px solid var(--line); border-radius: 4px; padding: 0.3rem; min-width: 0; }
 .deed h2 {
   padding: 0.5rem;
   border: 2px solid var(--line);
@@ -113,19 +117,83 @@ button.quiet { border-color: transparent; background: none; padding-inline: 0.5r
   overflow-wrap: anywhere;
 }
 .balance {
+  position: relative;
   padding: 1.1rem 0.25rem 0.9rem;
   font-size: 1.3rem; font-weight: 700; text-align: center;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  animation: changed 1.2s ease-out;
 }
 .balance.broke { color: var(--red); }
-@keyframes changed { from { background: var(--flash); } to { background: transparent; } }
+.gain { color: var(--gain); }
+.loss { color: var(--red); }
+
+/* What just happened to a player's money, over their card */
+.effect { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.effect::before { content: ""; position: absolute; inset: 0; border-radius: 2px; opacity: 0; animation: tint 1s ease-out; }
+.effect.gain::before { box-shadow: inset 0 0 0 4px var(--gain); background: var(--gain-tint); }
+.effect.loss::before { box-shadow: inset 0 0 0 4px var(--red); background: var(--loss-tint); }
+@keyframes tint { from { opacity: 0.4; } to { opacity: 0; } }
+.delta {
+  position: absolute; z-index: 2; left: 50%; bottom: calc(100% - 1rem);
+  padding: 0.1rem 0.6rem;
+  border: 2px solid currentcolor; border-radius: 99px;
+  background: var(--card);
+  font-size: 1rem; line-height: 1.35; white-space: nowrap;
+  translate: -50% 0; opacity: 0;
+  animation: rise 1.5s ease-out;
+}
+@keyframes rise {
+  from { translate: -50% 1.5rem; opacity: 0; }
+  15%, 75% { translate: -50% 0; opacity: 1; }
+  to { translate: -50% -1.25rem; opacity: 0; }
+}
+.go-stamp {
+  position: absolute; left: 50%; top: -0.6rem;
+  padding: 0 0.6rem;
+  border-radius: 4px;
+  background: var(--alert); color: #fff;
+  font: 700 1.5rem/1.5 var(--display);
+  translate: -50% 0; opacity: 0;
+  animation: stamp 1.4s ease-out;
+}
+@keyframes stamp {
+  from { scale: 2.2; rotate: -25deg; opacity: 0; }
+  20% { scale: 0.95; rotate: -8deg; opacity: 1; }
+  30%, 80% { scale: 1; rotate: -8deg; opacity: 1; }
+  to { scale: 1; rotate: -8deg; opacity: 0; }
+}
+.confetti {
+  position: absolute; left: 50%; top: 50%;
+  width: 0.5rem; height: 0.7rem;
+  background: var(--group);
+  opacity: 0;
+  animation: burst 0.9s 0.15s ease-out;
+}
+@keyframes burst {
+  from { transform: rotate(var(--turn)) translateY(0); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: rotate(var(--turn)) translateY(-6rem) rotate(200deg); opacity: 0; }
+}
+.flying-note {
+  position: fixed; left: 0; top: 0; z-index: 3;
+  width: 2.6rem; height: 1.35rem;
+  border: 2px solid #1d2b22; border-radius: 2px;
+  background: radial-gradient(circle, #1d2b22 0 0.18rem, #fffdf6 0.2rem 0.38rem, #8fcf9f 0.4rem);
+  pointer-events: none;
+}
 
 .history { margin-top: 1.25rem; padding: 0.5rem 1rem 0.75rem; background: var(--card); border: 2px solid var(--line); border-radius: 4px; }
 .history-head { display: flex; justify-content: space-between; align-items: center; }
 .history h2 { font-size: 1.1rem; }
 .history li { padding: 0.5rem 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fresh { animation: arrive 0.5s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-0.75rem); } }
+.entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.7rem; }
+.entry-icon { position: relative; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border: 2px solid var(--line); border-radius: 4px; background: var(--group); color: var(--on-group); }
+.entry-icon svg { width: 1.25rem; fill: none; stroke: currentcolor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.entry-to { position: absolute; right: -0.4rem; bottom: -0.4rem; width: 1rem; height: 1rem; border: 2px solid var(--line); border-radius: 50%; background: var(--group); }
+.entry-text { line-height: 1.25; }
+.entry-amount { font-weight: 700; white-space: nowrap; }
 .empty { padding: 0.5rem 0; color: var(--muted); }
 
 .actions {
@@ -178,4 +246,11 @@ legend, .field label { padding: 0; margin-bottom: 0.4rem; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 
-@media (prefers-reduced-motion: reduce) { .balance { animation: none; } }
+/* The amounts still appear, but nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .delta, .go-stamp { animation: show 1.5s; }
+  .go-stamp { rotate: -8deg; }
+  .confetti { display: none; }
+  .fresh { animation: none; }
+  @keyframes show { from, 80% { opacity: 1; } to { opacity: 0; } }
+}

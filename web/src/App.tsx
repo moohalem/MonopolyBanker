@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAction, useGame, type Game } from "./api";
 import { ActionDialog, ConfirmDialog, type Action } from "./Dialogs";
-import { formatMoney } from "./money";
+import { History } from "./History";
 import { useMe } from "./me";
+import { CardEffect, CountingMoney, DeltaLabel, useChange, useFlyingNotes } from "./Motion";
 import { Setup } from "./Setup";
 
 export function App() {
@@ -39,6 +40,10 @@ function Table({ game }: { game: Game }) {
   const { me, choose } = useMe(game.players);
   const alone = game.players.length === 1;
   const history = game.history.toReversed();
+  const change = useChange(game);
+  const cards = useRef<HTMLUListElement>(null);
+  const bank = useRef<HTMLElement>(null);
+  useFlyingNotes(change, cards, bank);
 
   async function undo() {
     setUndoing(true);
@@ -65,14 +70,17 @@ function Table({ game }: { game: Game }) {
         </section>
       )}
 
-      <ul className="deeds" aria-label="Balances">
+      <ul ref={cards} className="deeds" aria-label="Balances">
         {game.players.map((player, i) => (
           <li key={i} className={`deed color-${i}`}>
             <h2>{player.name}{!alone && i === me && <span className="you"> (you)</span>}</h2>
-            {/* A new key replays the highlight whenever the balance changes. */}
-            <p key={player.balance} className={player.balance === 0 ? "balance broke" : "balance"}>
-              {formatMoney(player.balance)}
+            <p className={player.balance === 0 ? "balance broke" : "balance"}>
+              <CountingMoney value={player.balance} />
+              {change && change.deltas[i] !== 0 && <DeltaLabel key={change.id} delta={change.deltas[i]} />}
             </p>
+            {change && change.deltas[i] !== 0 && (
+              <CardEffect key={change.id} delta={change.deltas[i]} go={change.go.includes(i)} />
+            )}
           </li>
         ))}
       </ul>
@@ -95,13 +103,11 @@ function Table({ game }: { game: Game }) {
         {history.length === 0 ? (
           <p className="empty">No transactions yet. Use the buttons below to make the first one.</p>
         ) : (
-          <ol>
-            {history.map((entry) => <li key={entry.id}>{entry.description}</li>)}
-          </ol>
+          <History history={history} players={game.players} me={me ?? null} fresh={change?.added ?? false} />
         )}
       </section>
 
-      <nav className="actions" aria-label="Transactions">
+      <nav ref={bank} className="actions" aria-label="Transactions">
         {ACTIONS.filter(({ action }) => action !== "transfer" || game.players.length > 1).map(
           ({ action, label }) => (
             <button key={action} onClick={() => { setError(null); setOpen(action); }}>{label}</button>
