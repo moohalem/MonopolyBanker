@@ -43,6 +43,7 @@ const (
 	ErrInvalidAmount  = ruleError("Invalid amount. Examples: 1.4K, 2.5M, 250000")
 	ErrTooLarge       = ruleError("That amount is too large.")
 	ErrInsufficient   = ruleError("Insufficient balance.")
+	ErrFinished       = ruleError("The game is finished. Go back to it first.")
 	ErrNothingToUndo  = ruleError("Nothing to undo.")
 	ErrHistoryChanged = ruleError("Someone else changed the game first. Check the history and try again.")
 )
@@ -74,6 +75,8 @@ type Game struct {
 	// LastID is never reused, even after an undo, so an ID always names the
 	// same transaction.
 	LastID int `json:"lastId"`
+	// Finished games show their result and can't change until they are resumed.
+	Finished bool `json:"finished,omitempty"`
 	// Requests names the latest requests that changed the game, oldest first,
 	// so that one sent again is not applied again.
 	Requests []string `json:"requests,omitempty"`
@@ -182,9 +185,18 @@ func (g *Game) PassGo(player int) error {
 		Change{player, GoBonus})
 }
 
+// Finish ends the game but keeps it, so that everyone can see the result.
+func (g *Game) Finish() { g.Finished = true }
+
+// Resume goes back to a finished game.
+func (g *Game) Resume() { g.Finished = false }
+
 // Undo reverses the latest transaction. The caller names the one it means, so
 // that two people undoing at once don't reverse two transactions.
 func (g *Game) Undo(id int) error {
+	if g.Finished {
+		return ErrFinished
+	}
 	if len(g.History) == 0 {
 		return ErrNothingToUndo
 	}
@@ -200,6 +212,9 @@ func (g *Game) Undo(id int) error {
 }
 
 func (g *Game) check(amount int, players ...int) error {
+	if g.Finished {
+		return ErrFinished
+	}
 	for _, p := range players {
 		if p < 0 || p >= len(g.Players) {
 			return ErrUnknownPlayer

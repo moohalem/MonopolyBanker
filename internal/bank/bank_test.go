@@ -114,6 +114,21 @@ func TestTransactionsAndUndo(t *testing.T) {
 	}
 }
 
+func TestFinishedGameCannotChange(t *testing.T) {
+	g, _ := NewGame([]string{"Ann", "Bob"})
+	_ = g.PassGo(0)
+	g.Finish()
+	for _, err := range []error{g.Pay(0, 5, false), g.Transfer(0, 1, 5), g.Receive(0, 5), g.PassGo(0), g.Undo(1)} {
+		if !errors.Is(err, ErrFinished) {
+			t.Errorf("got %v", err)
+		}
+	}
+	g.Resume()
+	if err := g.Undo(1); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestRefusedActionsChangeNothing(t *testing.T) {
 	g, _ := NewGame([]string{"Ann", "Bob"})
 	_ = g.PassGo(0)

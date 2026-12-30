@@ -13,6 +13,14 @@ export function KindIcon({ kind }: { kind: Kind }) {
   return <svg className="kind-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={KINDS[kind]} /></svg>;
 }
 
+export function Crown() {
+  return (
+    <svg className="crown" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2.5 6.5l5 4L12 3l4.5 7.5 5-4L19.5 18h-15zM4.5 19.5h15V22h-15z" />
+    </svg>
+  );
+}
+
 export function Token({ name }: { name: TokenName }) {
   return <svg className="token" viewBox="0 0 24 24" aria-hidden="true"><path d={TOKENS[name]} /></svg>;
 }

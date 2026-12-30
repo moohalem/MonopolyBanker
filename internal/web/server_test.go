@@ -180,6 +180,26 @@ func TestTokensAreKept(t *testing.T) {
 	}
 }
 
+func TestFinishedGameIsKeptWithItsWholeHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.json")
+	srv := start(t, path)
+	send(t, srv, "POST", "/api/game", `{"names":["Ann"]}`, 204)
+	id := watch(t, srv)().ID
+	for i := range historyShown + 5 {
+		send(t, srv, "POST", "/api/go", body(id, fmt.Sprint(i), `"player":0`), 204)
+	}
+	if g := watch(t, srv)(); g.Finished || len(g.History) != historyShown {
+		t.Errorf("while playing: finished %v, %d entries", g.Finished, len(g.History))
+	}
+	act(t, srv, "/api/finish", `"player":0`, 204)
+	act(t, srv, "/api/go", `"player":0`, 422)
+	if g := watch(t, start(t, path))(); !g.Finished || len(g.History) != historyShown+5 {
+		t.Errorf("finished: %v, %d entries", g.Finished, len(g.History))
+	}
+	act(t, srv, "/api/resume", `"player":0`, 204)
+	act(t, srv, "/api/go", `"player":0`, 204)
+}
+
 func TestOtherSitesCannotChangeTheGame(t *testing.T) {
 	srv := start(t, filepath.Join(t.TempDir(), "game.json"))
 	req, _ := http.NewRequest("POST", srv.URL+"/api/game", strings.NewReader(`{"names":["Ann"]}`))
