@@ -24,6 +24,11 @@ export function mortgageTotal(amount: number): number {
   return Math.ceil(Math.floor((amount * 11) / 10) / 10_000) * 10_000;
 }
 
+/** A short form for a chart's axis, such as 2.5M. */
+export function formatShort(amount: number): string {
+  return amount.toLocaleString("en-US", { notation: "compact" });
+}
+
 /** Shows a gain or loss with its sign. */
 export function formatSigned(amount: number): string {
   return (amount < 0 ? "−" : "+") + formatMoney(Math.abs(amount));

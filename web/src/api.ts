@@ -15,8 +15,9 @@ export interface Transaction {
 export interface Game {
   id: string;
   players: Player[];
-  /** Oldest first. */
+  /** Oldest first. Only the latest ones, until the game is finished. */
   history: Transaction[];
+  finished?: boolean;
 }
 
 /** Sends one change. Resolves to an error message, or null once it is done. */

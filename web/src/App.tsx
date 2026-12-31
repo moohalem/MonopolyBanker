@@ -1,15 +1,19 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAction, useGame, type Game } from "./api";
-import { ActionDialog, ConfirmDialog, type Action } from "./Dialogs";
+import { ActionDialog, FinishDialog, type Action } from "./Dialogs";
+import { canVibrate, cueFor, play, useAudioUnlock, useSetting } from "./feedback";
 import { History } from "./History";
-import { KindIcon, Token } from "./Icons";
+import { Crown, KindIcon, Token } from "./Icons";
 import { useMe } from "./me";
 import { CardEffect, CountingMoney, DeltaLabel, useChange, useFlyingNotes } from "./Motion";
+import { Results } from "./Results";
+import { leader } from "./ranking";
 import { Setup } from "./Setup";
 import { tokenOf } from "./tokens";
 
 export function App() {
   const { game, online } = useGame();
+  useAudioUnlock();
   return (
     <>
       {game !== undefined && !online && (
@@ -19,6 +23,8 @@ export function App() {
         <p className="loading">Connecting to the bank…</p>
       ) : game === null ? (
         <Setup />
+      ) : game.finished ? (
+        <Results key={game.id} game={game} />
       ) : (
         // A new key closes any dialog left open from an earlier game.
         <Table key={game.id} game={game} />
@@ -45,9 +51,16 @@ function Table({ game }: { game: Game }) {
   const seats = [...game.players.keys()].sort((a, b) => Number(b === me) - Number(a === me));
   const history = game.history.toReversed();
   const change = useChange(game);
+  const richest = leader(game.players);
   const cards = useRef<HTMLUListElement>(null);
   const bank = useRef<HTMLElement>(null);
   useFlyingNotes(change, cards, bank);
+  const owner = useRef(me);
+  useEffect(() => { owner.current = me; });
+  useEffect(() => {
+    const cue = change && cueFor(change, owner.current ?? null);
+    if (cue) play(cue);
+  }, [change]);
 
   async function undo() {
     setUndoing(true);
@@ -79,6 +92,7 @@ function Table({ game }: { game: Game }) {
       <ul ref={cards} className="deeds" aria-label="Balances">
         {seats.map((i) => ({ i, player: game.players[i] })).map(({ i, player }) => (
           <li key={i} data-player={i} className={`deed color-${i}${alone || i === me ? " own" : ""}`}>
+            {i === richest && <span className="lead"><Crown /><span className="hidden">Most money</span></span>}
             <h2><Token name={tokenOf(player, i)} /><span>{player.name}{!alone && i === me && <span className="you"> (you)</span>}</span></h2>
             <p className={player.balance === 0 ? "balance broke" : "balance"}>
               <CountingMoney value={player.balance} />
@@ -97,6 +111,8 @@ function Table({ game }: { game: Game }) {
           <button className="quiet" onClick={() => choose(undefined)}>Change</button>
         </p>
       )}
+
+      <Feedback />
 
       <section className="history" aria-labelledby="history-title">
         <div className="history-head">
@@ -124,10 +140,27 @@ function Table({ game }: { game: Game }) {
       </nav>
 
       {open === "end" ? (
-        <ConfirmDialog game={game.id} onClose={() => setOpen(null)} />
+        <FinishDialog game={game.id} onClose={() => setOpen(null)} />
       ) : (
         open && <ActionDialog game={game.id} action={open} players={game.players} me={me ?? null} onClose={() => setOpen(null)} />
       )}
     </main>
+  );
+}
+
+function Feedback() {
+  const [sound, setSound] = useSetting("sound");
+  const [vibration, setVibration] = useSetting("vibration");
+  return (
+    <div className="feedback">
+      <label className="check">
+        <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />Sound
+      </label>
+      {canVibrate() && (
+        <label className="check">
+          <input type="checkbox" checked={vibration} onChange={(e) => setVibration(e.target.checked)} />Vibration
+        </label>
+      )}
+    </div>
   );
 }

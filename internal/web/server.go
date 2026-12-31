@@ -74,6 +74,14 @@ func Handler(ctx context.Context, store *Store, staticDir string) http.Handler {
 	mux.HandleFunc("POST /api/undo", s.action(func(g *bank.Game, r request) error {
 		return g.Undo(r.Transaction)
 	}))
+	mux.HandleFunc("POST /api/finish", s.action(func(g *bank.Game, _ request) error {
+		g.Finish()
+		return nil
+	}))
+	mux.HandleFunc("POST /api/resume", s.action(func(g *bank.Game, _ request) error {
+		g.Resume()
+		return nil
+	}))
 	mux.HandleFunc("/api/", http.NotFound)
 
 	files := http.FileServer(http.Dir(staticDir))
@@ -211,7 +219,9 @@ func (s *server) stateEvent() []byte {
 	}
 	if g := s.store.Game(); g != nil {
 		shown := *g
-		shown.History = g.History[max(0, len(g.History)-historyShown):]
+		if !g.Finished { // The result includes a chart of the whole game.
+			shown.History = g.History[max(0, len(g.History)-historyShown):]
+		}
 		shown.Requests = nil
 		state.Game = &shown
 	}

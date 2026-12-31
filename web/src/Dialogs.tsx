@@ -192,17 +192,26 @@ export function ActionDialog(props: { game: string; action: Action; players: Pla
   );
 }
 
-export function ConfirmDialog({ game, onClose }: { game: string; onClose: () => void }) {
+export function FinishDialog({ game, onClose }: { game: string; onClose: () => void }) {
+  const act = useAction(game);
+  return (
+    <FormDialog title="End this game?" submit="Show the result" ready request={() => act("finish", {})} onClose={onClose}>
+      <p>Everyone will see the final ranking. You can still go back to the game from there.</p>
+    </FormDialog>
+  );
+}
+
+export function NewGameDialog({ game, onClose }: { game: string; onClose: () => void }) {
   return (
     <FormDialog
-      title="End this game?"
-      submit="End game"
+      title="Start a new game?"
+      submit="Clear and start"
       ready
       danger
       request={() => send("DELETE", `game?id=${encodeURIComponent(game)}`)}
       onClose={onClose}
     >
-      <p>This clears every balance and the history for everyone. It can't be undone.</p>
+      <p>This clears the balances, history and result for everyone. It can't be undone.</p>
     </FormDialog>
   );
 }
